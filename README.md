@@ -32,7 +32,7 @@ nano .env
 3. Запуск:
 
 ``` bash
-uv run -m 
+uv run -m fastapi run
 ```
 
 ## Встраивание на сайт

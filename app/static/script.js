@@ -2,6 +2,9 @@
     var s = document.currentScript;
     if (!s) return;
 
+    var src = s.src;
+    var base = src.substring(0, src.lastIndexOf('/'));
+
     var id = s.getAttribute('data-website-id');
     if (!id) return;
 
@@ -17,5 +20,5 @@
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone || ''
     });
 
-    fetch('/api/track?' + data.toString(), { method: 'POST', keepalive: true });
+    fetch(base + '/api/track?' + data.toString(), { method: 'POST', keepalive: true });
 })();

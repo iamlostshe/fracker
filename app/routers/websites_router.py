@@ -5,6 +5,7 @@ from starlette.status import HTTP_302_FOUND
 from app.models import Website
 from app.auth import get_admin_or_none
 from app.templating import templates
+from app.utils import public_base_url
 
 router = APIRouter()
 
@@ -23,7 +24,7 @@ async def websites_page(request: Request):
         return RedirectResponse(url="/admin/login", status_code=HTTP_302_FOUND)
 
     sites = await Website.all().order_by("-created_at")
-    host = str(request.base_url).rstrip("/")
+    host = public_base_url(request)
     return templates.TemplateResponse(
         request, "websites.html",
         {
