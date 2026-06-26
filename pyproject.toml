@@ -5,7 +5,6 @@ description = "Трекер посещаемости сайтов"
 requires-python = ">=3.13"
 dependencies = [
     "aiofiles>=25.1.0",
-    "fastapi>=0.138.1",
     "jinja2>=3.1.6",
     "httpx>=0.27.0",
     "pydantic-settings>=2.14.2",
@@ -15,4 +14,5 @@ dependencies = [
     "tortoise-orm>=1.1.7",
     "user-agents>=2.2.0",
     "uvicorn[standard]>=0.49.0",
+    "fastapi[standard]>=0.138.1",
 ]
