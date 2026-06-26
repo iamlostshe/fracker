@@ -130,7 +130,10 @@ async def get_timeline(
         key = get_bucket_key(v.created_at, period)
         buckets[key] += 1
 
-    timeline = sorted([{"date": k, "count": v} for k, v in buckets.items()])
+    timeline = sorted(
+        [{"date": k, "count": v} for k, v in buckets.items()],
+        key=lambda x: x["date"],
+    )
     return {"timeline": timeline}
 
 
