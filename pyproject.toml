@@ -1,0 +1,18 @@
+[project]
+name = "fracker"
+version = "0.1.0"
+description = "Трекер посещаемости сайтов"
+requires-python = ">=3.13"
+dependencies = [
+    "aiofiles>=25.1.0",
+    "fastapi>=0.138.1",
+    "jinja2>=3.1.6",
+    "httpx>=0.27.0",
+    "pydantic-settings>=2.14.2",
+    "python-dotenv>=1.2.2",
+    "python-jose[cryptography]>=3.5.0",
+    "python-multipart>=0.0.32",
+    "tortoise-orm>=1.1.7",
+    "user-agents>=2.2.0",
+    "uvicorn[standard]>=0.49.0",
+]

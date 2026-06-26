@@ -1,0 +1,280 @@
+{% extends "base.html" %}
+
+{% block title %}Аналитика{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Аналитика</h1>
+</div>
+
+<div class="card filters-card">
+    <div class="filters-row">
+        <div class="filter-group">
+            <label>Сайт</label>
+            <select id="filter-website">
+                {% for site in sites %}
+                <option value="{{ site.id }}">{{ site.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Период</label>
+            <select id="filter-period">
+                <option value="6h">6 часов</option>
+                <option value="24h" selected>24 часа</option>
+                <option value="7d">7 дней</option>
+                <option value="custom">Свой</option>
+            </select>
+        </div>
+        <div class="filter-group" id="date-range-group" style="display:none">
+            <label>От</label>
+            <input type="date" id="filter-date-from">
+            <label>До</label>
+            <input type="date" id="filter-date-to">
+        </div>
+        <div class="filter-group">
+            <label>Рефереры</label>
+            <select id="filter-referrers" multiple></select>
+        </div>
+        <button id="apply-filters" class="btn-primary">Применить</button>
+    </div>
+</div>
+
+<div class="stats-row">
+    <div class="stat-card"><span class="stat-value" id="stat-visits">—</span><span class="stat-label">Визитов</span></div>
+    <div class="stat-card"><span class="stat-value" id="stat-uniques">—</span><span class="stat-label">Уникальных IP</span></div>
+    <div class="stat-card"><span class="stat-value" id="stat-countries">—</span><span class="stat-label">Стран</span></div>
+    <div class="stat-card"><span class="stat-value" id="stat-referrers">—</span><span class="stat-label">Рефереров</span></div>
+</div>
+
+<div class="card chart-card">
+    <h2>Визиты по времени</h2>
+    <canvas id="timeline-chart"></canvas>
+</div>
+
+<div class="charts-row">
+    <div class="card chart-card">
+        <h2>По странам</h2>
+        <canvas id="countries-chart"></canvas>
+    </div>
+    <div class="card chart-card">
+        <h2>По реферерам</h2>
+        <canvas id="referrers-chart"></canvas>
+    </div>
+</div>
+{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
+<style>
+.charts-row { margin-top: 24px; }
+</style>
+<script>
+const COLORS = {
+    accent: '#bd2b2d',
+    accentLight: 'rgba(189, 43, 45, 0.15)',
+    grid: 'rgba(0,0,0,0.06)',
+    text: '#6e6e73',
+};
+
+Chart.defaults.font.family = "'Inter', -apple-system, sans-serif";
+Chart.defaults.font.size = 12;
+Chart.defaults.color = COLORS.text;
+
+let timelineChart, countriesChart, referrersChart;
+
+function formatDate(dateStr, period) {
+    const d = new Date(dateStr);
+    if (period === '7d') {
+        return d.toLocaleDateString('ru', { day: 'numeric', month: 'short' });
+    }
+    return d.toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+}
+
+async function loadFilters() {
+    const websiteId = document.getElementById('filter-website').value;
+    const res = await fetch(`/api/admin/analytics/filters?website_id=${websiteId}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const select = document.getElementById('filter-referrers');
+    select.innerHTML = '';
+    data.referrers.forEach(r => {
+        const opt = document.createElement('option');
+        opt.value = r;
+        opt.textContent = r;
+        select.appendChild(opt);
+    });
+}
+
+async function loadAnalytics() {
+    const websiteId = document.getElementById('filter-website').value;
+    const period = document.getElementById('filter-period').value;
+    const dateFrom = document.getElementById('filter-date-from').value;
+    const dateTo = document.getElementById('filter-date-to').value;
+    const referrersSelect = document.getElementById('filter-referrers');
+    const selectedReferrers = Array.from(referrersSelect.selectedOptions).map(o => o.value).join(',');
+
+    const params = new URLSearchParams({
+        website_id: websiteId,
+        period: period,
+        date_from: dateFrom,
+        date_to: dateTo,
+        referrers: selectedReferrers,
+    });
+
+    const [overviewRes, timelineRes, countriesRes, referrersRes] = await Promise.all([
+        fetch(`/api/admin/analytics/overview?${params}`),
+        fetch(`/api/admin/analytics/timeline?${params}`),
+        fetch(`/api/admin/analytics/countries?${params}`),
+        fetch(`/api/admin/analytics/referrers?${params}`),
+    ]);
+
+    const overview = await overviewRes.json();
+    const timeline = await timelineRes.json();
+    const countries = await countriesRes.json();
+    const referrers = await referrersRes.json();
+
+    document.getElementById('stat-visits').textContent = overview.total_visits;
+    document.getElementById('stat-uniques').textContent = overview.unique_ips;
+    document.getElementById('stat-countries').textContent = overview.countries_count;
+    document.getElementById('stat-referrers').textContent = overview.referrers_count;
+
+    updateTimelineChart(timeline.timeline, period);
+    updateCountriesChart(countries.countries);
+    updateReferrersChart(referrers.referrers);
+}
+
+function updateTimelineChart(data, period) {
+    const labels = data.map(d => formatDate(d.date, period));
+    const values = data.map(d => d.count);
+
+    if (timelineChart) timelineChart.destroy();
+
+    const ctx = document.getElementById('timeline-chart').getContext('2d');
+    timelineChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Визиты',
+                data: values,
+                borderColor: COLORS.accent,
+                backgroundColor: COLORS.accentLight,
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+                pointBackgroundColor: COLORS.accent,
+                borderWidth: 2,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    grid: { color: COLORS.grid },
+                    ticks: { maxTicksLimit: 20 }
+                },
+                y: {
+                    grid: { color: COLORS.grid },
+                    beginAtZero: true,
+                    ticks: { precision: 0 }
+                }
+            }
+        }
+    });
+}
+
+function updateCountriesChart(data) {
+    const top = data.slice(0, 10);
+    const labels = top.map(d => d.country);
+    const values = top.map(d => d.count);
+
+    if (countriesChart) countriesChart.destroy();
+
+    const ctx = document.getElementById('countries-chart').getContext('2d');
+    countriesChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Визиты',
+                data: values,
+                backgroundColor: COLORS.accentLight,
+                borderColor: COLORS.accent,
+                borderWidth: 1,
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false } },
+                y: {
+                    grid: { color: COLORS.grid },
+                    beginAtZero: true,
+                    ticks: { precision: 0 }
+                }
+            }
+        }
+    });
+}
+
+function updateReferrersChart(data) {
+    const top = data.slice(0, 8);
+    const labels = top.map(d => d.referrer);
+    const values = top.map(d => d.count);
+
+    if (referrersChart) referrersChart.destroy();
+
+    const ctx = document.getElementById('referrers-chart').getContext('2d');
+    referrersChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Визиты',
+                data: values,
+                backgroundColor: COLORS.accentLight,
+                borderColor: COLORS.accent,
+                borderWidth: 1,
+                borderRadius: 6,
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            indexAxis: 'y',
+            plugins: { legend: { display: false } },
+            scales: {
+                x: {
+                    grid: { color: COLORS.grid },
+                    beginAtZero: true,
+                    ticks: { precision: 0 }
+                },
+                y: { grid: { display: false } }
+            }
+        }
+    });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const websiteSelect = document.getElementById('filter-website');
+    const periodSelect = document.getElementById('filter-period');
+    const dateRangeGroup = document.getElementById('date-range-group');
+    const applyBtn = document.getElementById('apply-filters');
+
+    periodSelect.addEventListener('change', () => {
+        dateRangeGroup.style.display = periodSelect.value === 'custom' ? 'flex' : 'none';
+    });
+
+    websiteSelect.addEventListener('change', loadFilters);
+    applyBtn.addEventListener('click', loadAnalytics);
+
+    loadFilters().then(loadAnalytics);
+});
+</script>
+{% endblock %}

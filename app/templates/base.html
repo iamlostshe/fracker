@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fracker — {% block title %}Админка{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/styles.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="layout">
+        <aside class="sidebar">
+            <div class="logo">Fracker</div>
+            <nav>
+                <a href="/admin/websites" class="nav-item {% if active == 'websites' %}active{% endif %}">Сайты</a>
+                <a href="/admin/analytics" class="nav-item {% if active == 'analytics' %}active{% endif %}">Аналитика</a>
+            </nav>
+            <div class="sidebar-footer">
+                <a href="/api/auth/logout" class="nav-item">Выйти</a>
+            </div>
+        </aside>
+        <main class="content">
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+</body>
+</html>
