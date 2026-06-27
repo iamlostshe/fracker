@@ -4,12 +4,11 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Request, Depends, HTTPException, Query
 from fastapi.responses import RedirectResponse
 from starlette.status import HTTP_302_FOUND
-from tortoise.expressions import RawSQL
 
-from app.models import Website, Visit
-from app.auth import get_admin_or_none
+from app.models import Website, Visit, ReferrerAlias
+from app.auth import get_admin_or_none, require_admin_api
 from app.templating import templates
-from app.routers.websites_router import require_admin_api
+from app.utils import public_base_url
 
 router = APIRouter()
 
@@ -61,12 +60,15 @@ async def analytics_page(request: Request):
     if not admin:
         return RedirectResponse(url="/admin/login", status_code=HTTP_302_FOUND)
 
+    site_id = request.query_params.get("site_id")
     sites = await Website.all().order_by("name")
+    host = public_base_url(request)
     return templates.TemplateResponse(
         request, "analytics.html",
         {
             "sites": sites,
-            "active": "analytics",
+            "active_site_id": site_id,
+            "host": host,
         },
     )
 
@@ -82,7 +84,11 @@ async def get_filters(
 
     referrers = await Visit.filter(website_id=website_id).distinct().values_list("referrer", flat=True)
     referrers = sorted([r for r in referrers if r])
-    return {"referrers": referrers}
+
+    aliases = await ReferrerAlias.filter(website_id=website_id).all()
+    alias_map = {a.value: a.name for a in aliases}
+
+    return {"referrers": referrers, "aliases": alias_map}
 
 
 @router.get("/api/admin/analytics/overview")
@@ -125,16 +131,69 @@ async def get_timeline(
     ref_list = referrers.split(",") if referrers else None
     visits = await get_filtered_visits(website_id, dt_from, dt_to, ref_list)
 
-    buckets = defaultdict(int)
+    aliases = await ReferrerAlias.filter(website_id=website_id).all()
+    alias_map = {a.value: a.name for a in aliases}
+
+    ref_buckets = defaultdict(lambda: defaultdict(int))
     for v in visits:
         key = get_bucket_key(v.created_at, period)
-        buckets[key] += 1
+        ref = alias_map.get(v.referrer) if v.referrer else None
+        if not ref:
+            ref = v.referrer or "(direct)"
+        ref_buckets[ref][key] += 1
 
-    timeline = sorted(
-        [{"date": k, "count": v} for k, v in buckets.items()],
-        key=lambda x: x["date"],
-    )
+    ref_totals = {ref: sum(b.values()) for ref, b in ref_buckets.items()}
+    top_refs = sorted(ref_totals, key=ref_totals.get, reverse=True)[:12]
+
+    timeline = {}
+    for ref in top_refs:
+        timeline[ref] = sorted(
+            [{"date": k, "count": v} for k, v in ref_buckets[ref].items()],
+            key=lambda x: x["date"],
+        )
+
+    if len(ref_buckets) > 12:
+        other_buckets = defaultdict(int)
+        for ref, buckets in ref_buckets.items():
+            if ref not in top_refs:
+                for k, v in buckets.items():
+                    other_buckets[k] += v
+        if other_buckets:
+            timeline["(other)"] = sorted(
+                [{"date": k, "count": v} for k, v in other_buckets.items()],
+                key=lambda x: x["date"],
+            )
+
     return {"timeline": timeline}
+
+
+@router.get("/api/admin/analytics/browsers")
+async def get_browsers(
+    request: Request,
+    website_id: str = Query(...),
+    period: str = Query("24h"),
+    date_from: str = Query(""),
+    date_to: str = Query(""),
+    referrers: str = Query(""),
+    admin=Depends(require_admin_api),
+):
+    dt_from, dt_to = parse_period(period, date_from, date_to)
+    ref_list = referrers.split(",") if referrers else None
+    visits = await get_filtered_visits(website_id, dt_from, dt_to, ref_list)
+
+    browser_counter = Counter(v.browser or "Unknown" for v in visits)
+    os_counter = Counter(v.os or "Unknown" for v in visits if v.os)
+
+    browsers = sorted(
+        [{"browser": k, "count": v} for k, v in browser_counter.items()],
+        key=lambda x: -x["count"],
+    )
+    oss = sorted(
+        [{"os": k, "count": v} for k, v in os_counter.items()],
+        key=lambda x: -x["count"],
+    )
+
+    return {"browsers": browsers, "oss": oss}
 
 
 @router.get("/api/admin/analytics/countries")
@@ -173,9 +232,54 @@ async def get_referrers(
     ref_list = referrers.split(",") if referrers else None
     visits = await get_filtered_visits(website_id, dt_from, dt_to, ref_list)
 
+    aliases = await ReferrerAlias.filter(website_id=website_id).all()
+    alias_map = {a.value: a.name for a in aliases}
+
     counter = Counter(v.referrer or "(direct)" for v in visits)
     result = sorted(
-        [{"referrer": k, "count": v} for k, v in counter.items()],
+        [{"referrer": alias_map.get(k, k), "count": v} for k, v in counter.items()],
         key=lambda x: -x["count"],
     )
     return {"referrers": result}
+
+
+@router.get("/api/admin/analytics/referrer-aliases")
+async def get_referrer_aliases(
+    website_id: str = Query(...),
+    admin=Depends(require_admin_api),
+):
+    aliases = await ReferrerAlias.filter(website_id=website_id).all()
+    return {"aliases": [{"id": a.id, "value": a.value, "name": a.name} for a in aliases]}
+
+
+@router.put("/api/admin/analytics/referrer-aliases")
+async def set_referrer_alias(
+    request: Request,
+    admin=Depends(require_admin_api),
+):
+    data = await request.json()
+    website_id = data.get("website_id")
+    value = data.get("value", "").strip()
+    name = data.get("name", "").strip()
+
+    if not website_id or not value or not name:
+        raise HTTPException(status_code=400, detail="website_id, value, and name are required")
+
+    alias, _ = await ReferrerAlias.update_or_create(
+        website_id=website_id,
+        value=value,
+        defaults={"name": name},
+    )
+    return {"id": alias.id, "value": alias.value, "name": alias.name}
+
+
+@router.delete("/api/admin/analytics/referrer-aliases/{alias_id}")
+async def delete_referrer_alias(
+    alias_id: int,
+    admin=Depends(require_admin_api),
+):
+    alias = await ReferrerAlias.get_or_none(id=alias_id)
+    if not alias:
+        raise HTTPException(status_code=404, detail="Alias not found")
+    await alias.delete()
+    return {"status": "ok"}

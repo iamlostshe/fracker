@@ -90,9 +90,9 @@ async def get_script():
 
 @app.get("/")
 async def root():
-    return RedirectResponse(url="/admin/websites", status_code=HTTP_302_FOUND)
+    return RedirectResponse(url="/admin/analytics", status_code=HTTP_302_FOUND)
 
 
 @app.get("/admin")
 async def admin_root():
-    return RedirectResponse(url="/admin/websites", status_code=HTTP_302_FOUND)
+    return RedirectResponse(url="/admin/analytics", status_code=HTTP_302_FOUND)

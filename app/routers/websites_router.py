@@ -1,38 +1,9 @@
 from fastapi import APIRouter, Request, Depends, HTTPException
-from fastapi.responses import RedirectResponse
-from starlette.status import HTTP_302_FOUND
 
 from app.models import Website
-from app.auth import get_admin_or_none
-from app.templating import templates
-from app.utils import public_base_url
+from app.auth import require_admin_api
 
 router = APIRouter()
-
-
-def require_admin_api(request: Request):
-    admin = get_admin_or_none(request)
-    if not admin:
-        raise HTTPException(status_code=401, detail="Unauthorized")
-    return admin
-
-
-@router.get("/admin/websites")
-async def websites_page(request: Request):
-    admin = get_admin_or_none(request)
-    if not admin:
-        return RedirectResponse(url="/admin/login", status_code=HTTP_302_FOUND)
-
-    sites = await Website.all().order_by("-created_at")
-    host = public_base_url(request)
-    return templates.TemplateResponse(
-        request, "websites.html",
-        {
-            "sites": sites,
-            "active": "websites",
-            "host": host,
-        },
-    )
 
 
 @router.post("/api/admin/websites")

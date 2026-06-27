@@ -1,7 +1,7 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Request
+from fastapi import Request, HTTPException
 from jose import JWTError, jwt
 
 from app.config import settings
@@ -50,3 +50,10 @@ def get_admin_or_none(request: Request) -> dict | None:
     if not payload or payload.get("sub") != "admin":
         return None
     return payload
+
+
+def require_admin_api(request: Request):
+    admin = get_admin_or_none(request)
+    if not admin:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    return admin

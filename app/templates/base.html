@@ -14,9 +14,21 @@
     <div class="layout">
         <aside class="sidebar">
             <div class="logo">Fracker</div>
-            <nav>
-                <a href="/admin/websites" class="nav-item {% if active == 'websites' %}active{% endif %}">Сайты</a>
-                <a href="/admin/analytics" class="nav-item {% if active == 'analytics' %}active{% endif %}">Аналитика</a>
+            <div class="sidebar-section-header">
+                <span>Сайты</span>
+                <button class="btn-icon" id="btn-add-site" title="Добавить сайт">+</button>
+            </div>
+            <nav class="sites-nav" id="sites-nav">
+                {% for site in sites %}
+                <a href="/admin/analytics?site_id={{ site.id }}"
+                   class="site-nav-item {% if active_site_id == site.id|string %}active{% endif %}"
+                   data-site-id="{{ site.id }}"
+                   data-site-name="{{ site.name }}"
+                   data-site-domain="{{ site.domain }}">
+                    <span class="site-nav-name">{{ site.name }}</span>
+                    <span class="site-nav-copy" title="Копировать embed-код">📋</span>
+                </a>
+                {% endfor %}
             </nav>
             <div class="sidebar-footer">
                 <a href="/api/auth/logout" class="nav-item">Выйти</a>
@@ -26,5 +38,118 @@
             {% block content %}{% endblock %}
         </main>
     </div>
+
+    <div class="modal-overlay" id="modal-overlay" style="display:none">
+        <div class="modal" id="modal-add-site">
+            <div class="modal-header">
+                <h2>Добавить сайт</h2>
+                <button class="modal-close" id="modal-close">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <form id="add-site-form">
+                    <div class="form-group">
+                        <label for="site-name">Название</label>
+                        <input type="text" id="site-name" name="name" placeholder="Мой сайт" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="site-domain">Домен</label>
+                        <input type="text" id="site-domain" name="domain" placeholder="example.com" required>
+                    </div>
+                    <button type="submit" class="btn-primary">Добавить</button>
+                </form>
+                <div id="embed-result" style="display:none">
+                    <p class="embed-success">Сайт создан! Установите этот код на ваш сайт:</p>
+                    <div class="embed-code-wrapper">
+                        <code id="embed-code-text"></code>
+                        <button class="copy-btn" id="embed-copy-btn">Копировать</button>
+                    </div>
+                    <button class="btn-primary" id="embed-close-btn">Готово</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+    const SCRIPT_BASE = '{{ host }}';
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const addBtn = document.getElementById('btn-add-site');
+        const overlay = document.getElementById('modal-overlay');
+        const closeBtn = document.getElementById('modal-close');
+        const form = document.getElementById('add-site-form');
+        const embedResult = document.getElementById('embed-result');
+        const formEl = form;
+
+        function openModal() {
+            overlay.style.display = 'flex';
+            formEl.style.display = '';
+            embedResult.style.display = 'none';
+            document.getElementById('site-name').value = '';
+            document.getElementById('site-domain').value = '';
+        }
+
+        function closeModal() {
+            overlay.style.display = 'none';
+        }
+
+        addBtn.addEventListener('click', openModal);
+        closeBtn.addEventListener('click', closeModal);
+        overlay.addEventListener('click', function(e) {
+            if (e.target === overlay) closeModal();
+        });
+
+        form.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const name = document.getElementById('site-name').value.trim();
+            const domain = document.getElementById('site-domain').value.trim();
+            if (!name || !domain) return;
+
+            const res = await fetch('/api/admin/websites', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, domain})
+            });
+            if (!res.ok) {
+                alert('Ошибка при создании сайта');
+                return;
+            }
+            const site = await res.json();
+
+            const code = '<script async src="' + SCRIPT_BASE + '/script.js" data-website-id="' + site.id + '"><\/script>';
+            document.getElementById('embed-code-text').textContent = code;
+
+            formEl.style.display = 'none';
+            embedResult.style.display = 'block';
+        });
+
+        document.getElementById('embed-copy-btn').addEventListener('click', function() {
+            const text = document.getElementById('embed-code-text').textContent;
+            navigator.clipboard.writeText(text).then(() => {
+                this.textContent = 'Скопировано';
+                setTimeout(() => { this.textContent = 'Копировать'; }, 2000);
+            });
+        });
+
+        document.getElementById('embed-close-btn').addEventListener('click', function() {
+            closeModal();
+            location.reload();
+        });
+
+        // Copy embed from sidebar
+        document.querySelectorAll('.site-nav-copy').forEach(function(el) {
+            el.addEventListener('click', function(e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const item = this.closest('.site-nav-item');
+                const siteId = item.dataset.siteId;
+                const code = '<script async src="' + SCRIPT_BASE + '/script.js" data-website-id="' + siteId + '"><\/script>';
+                navigator.clipboard.writeText(code).then(() => {
+                    this.textContent = '✓';
+                    setTimeout(() => { this.textContent = '📋'; }, 2000);
+                });
+            });
+        });
+    });
+    </script>
 </body>
 </html>

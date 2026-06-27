@@ -35,3 +35,14 @@ class Visit(models.Model):
 
     class Meta:
         table = "visits"
+
+
+class ReferrerAlias(models.Model):
+    id = fields.IntField(pk=True)
+    website = fields.ForeignKeyField("models.Website", related_name="referrer_liases")
+    value = fields.CharField(max_length=255)
+    name = fields.CharField(max_length=255)
+
+    class Meta:
+        table = "referrer_liases"
+        unique_together = (("website", "value"),)

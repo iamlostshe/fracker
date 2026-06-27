@@ -22,7 +22,7 @@ async def login(
         )
 
     token = create_access_token({"sub": "admin"})
-    response = RedirectResponse(url="/admin/websites", status_code=HTTP_303_SEE_OTHER)
+    response = RedirectResponse(url="/admin/analytics", status_code=HTTP_303_SEE_OTHER)
     response.set_cookie(
         key="access_token",
         value=token,
@@ -46,5 +46,5 @@ async def logout():
 async def login_page(request: Request, error: str = ""):
     admin = get_admin_or_none(request)
     if admin:
-        return RedirectResponse(url="/admin/websites", status_code=HTTP_302_FOUND)
+        return RedirectResponse(url="/admin/analytics", status_code=HTTP_302_FOUND)
     return templates.TemplateResponse(request, "login.html", {"error": error})
