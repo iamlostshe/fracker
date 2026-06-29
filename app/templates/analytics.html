@@ -93,11 +93,11 @@
 .chart-empty { text-align: center; color: var(--text-secondary); padding: 20px; font-size: 0.95rem; }
 </style>
 <script>
-(function() {
-    const params = new URLSearchParams(window.location.search);
-    let siteId = params.get('site_id');
+document.addEventListener('DOMContentLoaded', function() {
+    var params = new URLSearchParams(window.location.search);
+    var siteId = params.get('site_id');
 
-    const firstSite = document.querySelector('.site-nav-item');
+    var firstSite = document.querySelector('.site-nav-item');
     if (!siteId && firstSite) {
         window.location.href = firstSite.href;
         return;
@@ -167,7 +167,9 @@
                     '<span class="color-marker"></span>' +
                     '<span class="referrer-name" data-raw="' + ref.replace(/"/g, '&quot;') + '">' + escapeHtml(displayName(ref)) + '</span>' +
                 '</label>' +
-                '<button class="rename-btn" data-referrer="' + ref.replace(/"/g, '&quot;') + '" title="Переименовать">✎</button>';
+                '<button class="rename-btn" data-referrer="' + ref.replace(/"/g, '&quot;') + '" title="Переименовать">' +
+                '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>' +
+                '</button>';
             container.appendChild(item);
         });
         updateDropdownCount();
@@ -522,6 +524,6 @@
         assignColors();
         loadAnalytics();
     });
-})();
+});
 </script>
 {% endblock %}
